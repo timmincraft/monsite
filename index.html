@@ -53,8 +53,9 @@ a{color:var(--acc)}
 .btn.danger{color:#ff9a9a}
 .iconbtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;flex:none}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-input,textarea{font:inherit;color:var(--text);width:100%;padding:13px 15px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);outline:none;transition:border-color .2s,box-shadow .2s}
-input:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(123,216,160,.18)}
+input,textarea,select{font:inherit;color:var(--text);width:100%;padding:13px 15px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);outline:none;transition:border-color .2s,box-shadow .2s}
+select option{background:#0f2622;color:var(--text)}
+input:focus,textarea:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(123,216,160,.18)}
 ::placeholder{color:rgba(234,243,238,.4)}
 input[type=range]{padding:0;border:0;background:none;accent-color:#7bd8a0;box-shadow:none}
 input[type=datetime-local]{min-height:48px}
@@ -161,7 +162,7 @@ nav button.active svg{transform:translateY(-2px) scale(1.12)}
 #chattext{border-radius:999px;flex:1}
 #chatform .btn{background:var(--glass2)}
 
-/* Sorties */
+/* Sorties & Sondages */
 .cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .cal-h h2{margin:0;text-transform:capitalize}
 .cal-h .iconbtn{width:38px;height:38px;font-size:1.3rem}
@@ -184,9 +185,13 @@ nav button.active svg{transform:translateY(-2px) scale(1.12)}
 .avs{display:flex;margin-top:8px;padding-left:8px}
 .avs .av{margin-left:-8px;box-shadow:0 0 0 2px #12302d}
 .evact{display:flex;flex-direction:column;gap:6px}
-.q{font-weight:700;font-size:1.05rem;margin-bottom:12px}
+.poll-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.q{font-weight:700;font-size:1.05rem;margin:0}
+.poll-badge{font-size:.76rem;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(123,216,160,.16);color:var(--acc);border:1px solid rgba(123,216,160,.3);white-space:nowrap}
+.poll-badge.closed{background:rgba(255,154,154,.14);color:#ff9a9a;border-color:rgba(255,154,154,.3)}
 .opt{display:flex;align-items:center;gap:10px;width:100%;position:relative;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);padding:16px;border-radius:18px;margin-bottom:10px;font:inherit;font-weight:600;text-align:left;cursor:pointer;transition:transform .25s var(--spring),border-color .2s}
-.opt:active{transform:scale(.97)}
+.opt:not(:disabled):active{transform:scale(.97)}
+.opt:disabled{cursor:default;opacity:.82}
 .opt .fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,rgba(123,216,160,.38),rgba(79,176,200,.22));transition:width .9s var(--ease)}
 .opt>*{position:relative}
 .opt .fill{position:absolute}
@@ -226,10 +231,10 @@ details.card summary{cursor:pointer;font-weight:700}
 .lvl{margin-left:auto;text-align:center;font-size:1.7rem;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
 .lvl small{display:block;font-size:.6rem;letter-spacing:.12em;-webkit-text-fill-color:var(--muted);color:var(--muted)}
 .stat{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:.85rem}
-.stat label{width:92px;color:var(--muted)}
+.stat label{width:102px;color:var(--muted)}
 .track{flex:1;height:9px;border-radius:6px;background:rgba(255,255,255,.09);overflow:hidden}
 .track i{display:block;height:100%;width:0;border-radius:6px;background:var(--grad);transition:width 1s var(--ease)}
-.stat b{width:34px;text-align:right}
+.stat b{width:38px;text-align:right}
 .stat input[type=range]{flex:1}
 .rpg-foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
 
@@ -364,7 +369,7 @@ details.card summary{cursor:pointer;font-weight:700}
     </div></section>
 
     <section class="tab" id="tab-team"><div class="wrap">
-      <div class="hd"><h2>L'équipe</h2><p class="muted">Les stats sont la moyenne des notes de tous les potes, mise à jour chaque dimanche à 20h.</p></div>
+      <div class="hd"><h2>L'équipe</h2><p class="muted">Chaque capacité s'affiche automatiquement dès qu'au moins 2 personnes ont voté et se met à jour en direct.</p></div>
       <div id="team"></div>
     </div></section>
 
@@ -462,11 +467,9 @@ function startRingtone(mode){
   stopRingtone();
   const play = () => {
     if (mode === "incoming") {
-      // Sonnerie d'appel entrant type WhatsApp
       playTone([587.33, 783.99, 987.77, 1174.66], 0.13, 0.04, "sine", 0.18);
       setTimeout(() => { if (ringTimer) playTone([587.33, 783.99, 987.77, 1174.66], 0.13, 0.04, "sine", 0.18); }, 750);
     } else {
-      // Tonalité d'appel sortant (bip... bip...)
       playTone([440, 480], 0.45, 0, "sine", 0.1);
     }
   };
@@ -554,6 +557,7 @@ function closeSheet(ov){
   setTimeout(() => ov.remove(), 400);
 }
 function growBars(root){
+  if (!root) return;
   const els = root.querySelectorAll("[data-w]");
   els.forEach(el => { el.style.transition = "none"; el.style.width = "0%"; });
   void root.offsetWidth;
@@ -767,9 +771,9 @@ function startApp(user){
       if (shownNotifIds.has(id)) return;
       shownNotifIds.add(id);
       const n = ch.doc.data();
-      if (n.uid === me) return; // Ne pas notifier l'auteur de l'action
+      if (n.uid === me) return;
       const created = n.createdAt?.toMillis ? n.createdAt.toMillis() : Date.now();
-      if (created < notifReadyAt) return; // Ignorer l'historique avant connexion
+      if (created < notifReadyAt) return;
       showSystemNotification(n.title || "Bouffeurs d'urbex", n.body || "", n.tab || "chat", id);
     });
   }, () => {}));
@@ -786,7 +790,7 @@ function startApp(user){
     const callDoc = snap.docs[0];
     const data = callDoc.data();
     const age = data.createdAt?.toMillis ? Date.now() - data.createdAt.toMillis() : 0;
-    if (age > 4 * 3600e3) return; // Ignore les sessions abandonnées > 4h
+    if (age > 4 * 3600e3) return;
     if (!activeCall && data.creatorUid !== me && !declinedCalls.has(callDoc.id)) {
       showIncomingCallUI(callDoc.id, data.creatorUid);
     }
@@ -831,6 +835,7 @@ function startApp(user){
     renderTribunal();
   }, onErr));
 
+  // Écoute en direct des notes attribuées à chaque membre
   unsubs.push(onSnapshot(collection(db, "ratings"), snap => {
     ratingsData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderTeam();
@@ -841,9 +846,10 @@ function startApp(user){
   timers.push(setInterval(() => {
     tickReveal();
     const vw = voteWeek();
-    if (vw !== lastVW) { lastVW = vw; renderTribunal(); renderTeam(); }
+    if (vw !== lastVW) { lastVW = vw; renderTribunal(); }
+    renderPoll(); // Actualise le compte à rebours du sondage et verrouille à expiration
     renderMap();
-  }, 30000));
+  }, 10000));
 }
 
 function stopApp(){
@@ -1252,7 +1258,6 @@ async function enterCall(sessionId, creatorUid){
   try {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
   } catch (e) {
-    // Repli audio seul si la caméra est bloquée ou absente
     try {
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       toast("Caméra indisponible, appel en mode audio.");
@@ -1322,7 +1327,6 @@ async function enterCall(sessionId, creatorUid){
       ov.remove();
       if (activeCall === state) activeCall = null;
       try { await deleteDoc(ownParticipant); } catch {}
-      // Fermer la session s'il ne reste plus personne ou si le créateur raccroche
       try {
         const rem = await getDocs(participantsRef);
         if (rem.empty || state.creatorUid === me) {
@@ -1464,7 +1468,6 @@ async function enterCall(sessionId, creatorUid){
     if (current.size > 1) {
       stopRingtone();
     } else if (callSeconds > 0) {
-      // L'autre participant a raccroché
       toast("Appel terminé");
       state.leave();
     }
@@ -1488,7 +1491,7 @@ async function enterCall(sessionId, creatorUid){
 
 $("#callbtn").onclick = () => startOrJoinCall();
 
-/* ---------- Sorties : calendrier, liste, sondage ---------- */
+/* ---------- Sorties : calendrier, liste, sondage avec durée limitée ---------- */
 function renderCalendar(){
   const y = calMonth.getFullYear(), mo = calMonth.getMonth();
   $("#calTitle").textContent = MONTHS[mo] + " " + y;
@@ -1545,33 +1548,68 @@ $("#newevent").onclick = () => {
   };
 };
 
+function formatRemaining(ms){
+  if (ms <= 0) return "Terminé";
+  const mins = Math.ceil(ms / 60000);
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+function isPollExpired(p){
+  if (!p) return true;
+  if (typeof p.expiresAt === "number") return Date.now() >= p.expiresAt;
+  return false;
+}
+
 function renderPoll(){
   const box = $("#poll");
   if (!pollData) { box.innerHTML = '<p class="muted">Pas de sondage en cours. Lance-en un !</p>'; return; }
   const votes = pollData.votes || {}, total = Object.keys(votes).length;
-  box.innerHTML = `<div class="q">${esc(pollData.question)}</div>` + pollData.options.map((o, i) => {
+  const expired = isPollExpired(pollData);
+  const badge = typeof pollData.expiresAt === "number"
+    ? (expired
+        ? '<span class="poll-badge closed">🔒 Sondage terminé</span>'
+        : `<span class="poll-badge">⏳ Reste ${formatRemaining(pollData.expiresAt - Date.now())}</span>`)
+    : '<span class="poll-badge">Actif</span>';
+
+  box.innerHTML = `<div class="poll-head"><div class="q">${esc(pollData.question)}</div>${badge}</div>` + pollData.options.map((o, i) => {
     const voters = Object.keys(votes).filter(u => votes[u] === i);
     const pct = total ? Math.round(voters.length / total * 100) : 0;
-    return `<button class="opt rip ${votes[me] === i ? "on" : ""}" data-act="pvote" data-i="${i}">
+    return `<button class="opt rip ${votes[me] === i ? "on" : ""}" ${expired ? "disabled" : `data-act="pvote" data-i="${i}"`}>
       <i class="fill" data-w="${pct}"></i><span class="olabel">${esc(o)}</span>
       <span class="ovoters">${voters.slice(0, 5).map(u => avatar(members[u] || { id: u, pseudo: "?" }, 24)).join("")}</span><b>${voters.length}</b></button>`;
   }).join("");
   requestAnimationFrame(() => growBars(box));
 }
+
 $("#newpoll").onclick = () => {
   const ov = openSheet("Nouveau sondage", `<form class="form" id="pollform">
     <input id="p-q" value="On fait quoi ce soir ?" required maxlength="80">
     <textarea id="p-opts" rows="4" placeholder="Une option par ligne (2 minimum)" required></textarea>
+    <label class="muted" for="p-dur" style="margin-top:4px">Durée pendant laquelle le sondage est actif :</label>
+    <select id="p-dur">
+      <option value="15">15 minutes</option>
+      <option value="30">30 minutes</option>
+      <option value="60">1 heure</option>
+      <option value="120" selected>2 heures</option>
+      <option value="360">6 heures</option>
+      <option value="720">12 heures</option>
+      <option value="1440">24 heures</option>
+      <option value="2880">48 heures</option>
+    </select>
     <button class="btn pri big rip">Lancer le sondage</button></form>`);
   ov.querySelector("#pollform").onsubmit = e => {
     e.preventDefault();
     const question = ov.querySelector("#p-q").value.trim();
     const options = ov.querySelector("#p-opts").value.split("\n").map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
     if (options.length < 2) return toast("Mets au moins 2 options");
-    addDoc(collection(db, "polls"), { question, options, votes: {}, by: me, createdAt: serverTimestamp() })
+    const durationMin = Number(ov.querySelector("#p-dur").value) || 120;
+    const expiresAt = Date.now() + durationMin * 60000;
+    addDoc(collection(db, "polls"), { question, options, votes: {}, expiresAt, durationMin, by: me, createdAt: serverTimestamp() })
       .then(() => {
         closeSheet(ov);
-        broadcastAction("📊 Nouveau sondage", `${members[me]?.pseudo || "Un membre"} : ${question}`, "events");
+        broadcastAction("📊 Nouveau sondage", `${members[me]?.pseudo || "Un membre"} : ${question} (actif ${formatRemaining(durationMin * 60000)})`, "events");
       }).catch(onErr);
   };
 };
@@ -1624,22 +1662,27 @@ function renderTribunal(){
   }).join("<br>") + "</p>").join("");
 }
 
-/* ---------- Fiches (notes anonymes -> aucune notification envoyée) ---------- */
+/* ---------- Fiches : affichage en direct dès qu'au moins 2 personnes ont voté ---------- */
 function computeStats(){
-  const vw = voteWeek(), latest = {};
+  const latest = {};
+  // On prend la dernière note donnée par chaque votant (rater) pour chaque membre (target)
   ratingsData.forEach(r => {
-    if (!r.week || r.week >= vw) return;
+    if (!r.rater || !r.target) return;
     const key = r.rater + "_" + r.target;
-    if (!latest[key] || r.week > latest[key].week) latest[key] = r;
+    const prev = latest[key];
+    const rTime = r.updatedAt?.toMillis ? r.updatedAt.toMillis() : 0;
+    const pTime = prev?.updatedAt?.toMillis ? prev.updatedAt.toMillis() : 0;
+    if (!prev || rTime >= pTime) latest[key] = r;
   });
+
   const agg = {};
   Object.values(latest).forEach(r => {
     if (!members[r.target]) return;
-    const a = agg[r.target] || (agg[r.target] = { n: 0, sum: {}, count: {} });
-    a.n++;
+    const a = agg[r.target] || (agg[r.target] = { raters: new Set(), sum: {}, count: {} });
+    a.raters.add(r.rater);
     STATS.forEach(([k]) => {
       const value = Number(r[k]);
-      if (r[k] !== undefined && r[k] !== null && Number.isFinite(value)) {
+      if (r[k] !== undefined && r[k] !== null && Number.isFinite(value) && value >= 1 && value <= 10) {
         a.sum[k] = (a.sum[k] || 0) + value;
         a.count[k] = (a.count[k] || 0) + 1;
       }
@@ -1647,40 +1690,56 @@ function computeStats(){
   });
   return agg;
 }
+
 function renderTeam(){
-  const agg = computeStats(), vw = voteWeek();
+  const agg = computeStats();
   $("#team").innerHTML = Object.values(members).map((m, i) => {
     const a = agg[m.id], isMe = m.id === me;
-    const avg = k => a && a.count[k] ? a.sum[k] / a.count[k] : null;
+    const totalVoters = a ? a.raters.size : 0;
+    // Chaque capacité s'affiche uniquement si au moins 2 votants ont noté cette capacité
+    const avg = k => (a && (a.count[k] || 0) >= 2) ? (a.sum[k] / a.count[k]) : null;
     const available = STATS.map(([k]) => avg(k)).filter(v => v !== null);
     const lvl = available.length ? Math.round(available.reduce((s, v) => s + v, 0) / available.length * 10) / 10 : null;
-    const done = ratingsData.some(r => r.id === `${vw}_${me}_${m.id}`);
+    const done = ratingsData.some(r => r.rater === me && r.target === m.id);
+
+    const statusText = totalVoters >= 2
+      ? `${totalVoters} votants`
+      : totalVoters === 1
+        ? "1 vote (manque 1 votant pour afficher)"
+        : "Aucun vote (min. 2 votants)";
+
     return `<div class="glass card ${markNew("team", m.id) ? "slide-in" : ""}" style="--i:${i}">
       <div class="rpg-top">${avatar(m, 64)}<div><h3>${esc(m.pseudo)}${isMe ? " (toi)" : ""}</h3><div class="muted">${esc(m.title || "")}</div></div>
-        <div class="lvl">${lvl === null ? "—" : lvl.toFixed(1)}<small>NOTE</small></div></div>` +
-      STATS.map(([k, l]) => { const value = avg(k); return `<div class="stat"><label>${l}</label><div class="track"><i data-w="${value === null ? 0 : value * 10}"></i></div><b>${value === null ? "—" : value.toFixed(1)}</b></div>`; }).join("") +
-      `<div class="rpg-foot"><span class="muted">${a ? a.n + " note" + (a.n > 1 ? "s" : "") : "Pas encore noté"}</span>
+        <div class="lvl">${lvl === null ? "—" : lvl.toFixed(1)}<small>MOYENNE</small></div></div>` +
+      STATS.map(([k, l]) => {
+        const value = avg(k);
+        return `<div class="stat"><label>${l}</label><div class="track"><i data-w="${value === null ? 0 : value * 10}"></i></div><b>${value === null ? "—" : value.toFixed(1)}</b></div>`;
+      }).join("") +
+      `<div class="rpg-foot"><span class="muted">${statusText}</span>
         ${isMe ? '<button class="btn small rip" data-act="profile">Mon profil</button>' : `<button class="btn small rip ${done ? "" : "pri"}" data-act="rate" data-id="${esc(m.id)}">${done ? "Modifier ma note" : "Noter"}</button>`}</div></div>`;
   }).join("");
   if ($("#tab-team").classList.contains("active")) growBars($("#team"));
 }
+
 function openRate(target){
   const t = members[target];
   if (!t) return;
-  const vw = voteWeek();
-  let mine = ratingsData.find(r => r.id === `${vw}_${me}_${target}`);
-  if (!mine) mine = ratingsData.filter(r => r.rater === me && r.target === target).sort((a, b) => b.week.localeCompare(a.week))[0];
+  const mine = ratingsData
+    .filter(r => r.rater === me && r.target === target)
+    .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0))[0];
   const v = k => (mine && mine[k]) ? mine[k] : 5;
-  const ov = openSheet("Noter " + t.pseudo, `<p class="muted">Anonyme. La moyenne s'actualise dimanche à 20h.</p><form class="form" id="rateform">` +
+  const ov = openSheet("Noter " + t.pseudo, `<p class="muted">Vote anonyme. Les moyennes s'affichent et se mettent à jour dès 2 votants.</p><form class="form" id="rateform">` +
     STATS.map(([k, l]) => `<div class="stat"><label>${l}</label><input type="range" min="1" max="10" id="r-${k}" value="${v(k)}"><b id="rv-${k}">${v(k)}</b></div>`).join("") +
     `<button class="btn pri big rip">Enregistrer ma note</button></form>`);
   STATS.forEach(([k]) => ov.querySelector("#r-" + k).oninput = e => ov.querySelector("#rv-" + k).textContent = e.target.value);
   ov.querySelector("#rateform").onsubmit = e => {
     e.preventDefault();
-    const data = { week: vw, rater: me, target, updatedAt: serverTimestamp() };
+    const data = { week: voteWeek(), rater: me, target, updatedAt: serverTimestamp() };
     STATS.forEach(([k]) => data[k] = Number(ov.querySelector("#r-" + k).value));
-    // Note anonyme : pas de broadcastAction
-    setDoc(doc(db, "ratings", `${vw}_${me}_${target}`), data).then(() => { closeSheet(ov); toast("Note anonyme enregistrée"); }).catch(onErr);
+    // Identifiant fixe par couple (votant_cible) pour éviter les doublons de votes d'une même personne
+    setDoc(doc(db, "ratings", `${me}_${target}`), data)
+      .then(() => { closeSheet(ov); toast("Note anonyme enregistrée !"); })
+      .catch(onErr);
   };
 }
 
@@ -1783,7 +1842,11 @@ document.addEventListener("click", e => {
     }
     case "delevent": if (confirm("Supprimer cette sortie ?")) deleteDoc(doc(db, "events", id)).catch(onErr); break;
     case "pvote": {
-      if (!pollData) break;
+      if (!pollData || isPollExpired(pollData)) {
+        toast("Ce sondage est terminé.");
+        renderPoll();
+        break;
+      }
       const idx = Number(b.dataset.i);
       updateDoc(doc(db, "polls", pollData.id), { ["votes." + me]: idx })
         .then(() => {
@@ -1793,7 +1856,6 @@ document.addEventListener("click", e => {
     }
     case "tvote": {
       if (id === me) return;
-      // Vote anonyme au Tribunal : pas de notification envoyée
       setDoc(doc(db, "tribunal", voteWeek() + "_" + b.dataset.i), { votes: { [me]: id } }, { merge: true }).then(() => toast("Vote anonyme enregistré")).catch(onErr);
       break;
     }
