@@ -1,33 +1,8 @@
-
-/* Service worker Firebase — Bouffeurs d'urbex */
-
-self.addEventListener("notificationclick", event => {
-  event.notification.close();
-
-  const url = new URL("./", self.location.origin + "/urbex/");
-
-  event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({
-      type: "window",
-      includeUncontrolled: true
-    });
-
-    for (const client of windows) {
-      if (client.url.startsWith(self.location.origin + "/urbex/")) {
-        await client.focus();
-        return;
-      }
-    }
-
-    return self.clients.openWindow(url.href);
-  })());
-});
-
 importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "AIzaSyAsXPl9GqNXYCPbSnVddluXEi8q0VTvtnA",
+  apiKey: "AIzaSyAsXPlG9qNXYCPbSnVddluXEi8q0VTvtnA",
   authDomain: "bouffeursite.firebaseapp.com",
   projectId: "bouffeursite",
   storageBucket: "bouffeursite.firebasestorage.app",
@@ -37,18 +12,25 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-messaging.onBackgroundMessage(payload => {
-  if (payload.notification) return;
+messaging.onBackgroundMessage((payload) => {
+  const title = payload.notification?.title || payload.data?.title || "Bouffeurs d'urbex";
+  const options = {
+    body: payload.notification?.body || payload.data?.body || "Nouvelle activité dans le groupe",
+    icon: "./icons/icon-192.png",
+    badge: "./icons/icon-192.png",
+    data: { url: payload.data?.url || "./index.html" }
+  };
+  self.registration.showNotification(title, options);
+});
 
-  const data = payload.data || {};
-
-  return self.registration.showNotification(
-    data.title || "Bouffeurs d'urbex",
-    {
-      body: data.body || "Tu as une nouvelle notification.",
-      icon: "./icons/icon-192.png",
-      badge: "./icons/icon-192.png",
-      data: { url: data.url || "./" }
-    }
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) return client.focus();
+      }
+      if (clients.openWindow) return clients.openWindow("./index.html");
+    })
   );
 });
