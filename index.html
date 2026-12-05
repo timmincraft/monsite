@@ -1,19 +1,616 @@
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{db}/documents {
-    function isMember() {
-      return request.auth != null &&
-        exists(/databases/$(db)/documents/members/$(request.auth.uid));
-    }
-    match /members/{uid} {
-      allow read: if isMember();
-      allow create: if request.auth != null && request.auth.uid == uid &&
-        request.resource.data.code == get(/databases/$(db)/documents/config/access).data.code;
-      allow update: if isMember() && request.auth.uid == uid;
-    }
-    match /config/{d} { allow read, write: if false; }
-    match /{col}/{docId} {
-      allow read, write: if isMember() && col != 'members' && col != 'config';
-    }
-  }
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bouffeurs d'urbex</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f5f6f2;--card:#fff;--text:#1d231b;--muted:#6b7566;--accent:#5a7a4a;--accent2:#e6ede1;--border:#dfe4da}
+@media(prefers-color-scheme:dark){:root{--bg:#141713;--card:#1d211b;--text:#e8ece4;--muted:#9aa595;--accent:#86a874;--accent2:#27301f;--border:#2c3328}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+h1,h2,h3{margin:0 0 10px}
+h2{font-size:1.15rem}
+h3{font-size:1rem}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea,select{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--card);margin-bottom:8px}
+button{cursor:pointer;border:1px solid var(--border);background:var(--card);border-radius:10px;padding:9px 14px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.small{padding:5px 10px;font-size:.85rem}
+a{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
+.muted{color:var(--muted);font-size:.9rem}
+.row{display:flex;gap:8px;align-items:center}
+.row>input{margin-bottom:0}
+.spacer{flex:1}
+#setup,#auth{max-width:420px;margin:8vh auto;padding:20px}
+#setup code{background:var(--accent2);padding:2px 6px;border-radius:6px}
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1}
+.seg button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.err{color:#c0392b;min-height:1.2em;font-size:.9rem}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--card)}
+header b{color:var(--accent)}
+main{flex:1;min-height:0;overflow:auto}
+.tab{display:none;padding:14px;max-width:720px;margin:0 auto}
+.tab.active{display:block}
+#tab-map.active,#tab-chat.active{display:flex;flex-direction:column;height:100%}
+#tab-map.active{max-width:none;padding:0}
+#mapbar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--card);flex-wrap:wrap}
+#map{flex:1;min-height:250px}
+nav{display:flex;border-top:1px solid var(--border);background:var(--card)}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:10px 2px;font-size:.72rem;color:var(--muted)}
+nav button span{display:block;font-size:1.25rem}
+nav button.active{color:var(--accent);font-weight:600}
+#msgs{flex:1;overflow:auto;padding:4px 2px}
+.msg{margin:8px 0;max-width:85%}
+.msg.mine{margin-left:auto;text-align:right}
+.meta{font-size:.72rem;color:var(--muted);margin-bottom:2px}
+.bubble{display:inline-block;padding:8px 12px;border-radius:14px;background:var(--card);border:1px solid var(--border);text-align:left;word-break:break-word}
+.mine .bubble{background:var(--accent);border-color:var(--accent);color:#fff}
+.mine .bubble a{color:#fff}
+#chatform{display:flex;gap:8px;padding-top:8px}
+#chatform input{margin:0}
+.event.past{opacity:.5}
+.opt{display:block;width:100%;text-align:left;position:relative;overflow:hidden;margin-bottom:6px}
+.opt .bar{position:absolute;inset:0 auto 0 0;background:var(--accent2);z-index:0}
+.opt span,.opt b{position:relative;z-index:1}
+.opt.on{border-color:var(--accent)}
+.opt b{float:right}
+.todo{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.todo input{width:auto;margin:0}
+.todo.done span{text-decoration:line-through;color:var(--muted)}
+.cand{display:flex;justify-content:space-between;width:100%;margin-bottom:6px}
+.cand.on{background:var(--accent2);border-color:var(--accent)}
+.rpg h3{margin:0}
+.lvl{float:right;background:var(--accent);color:#fff;border-radius:8px;padding:2px 8px;font-size:.85rem}
+.stat{display:flex;align-items:center;gap:8px;font-size:.85rem;margin:4px 0}
+.stat label{width:90px;color:var(--muted)}
+.stat .track{flex:1;height:8px;background:var(--accent2);border-radius:6px;overflow:hidden}
+.stat .track i{display:block;height:100%;background:var(--accent)}
+.stat input[type=range]{margin:0;padding:0;border:0;background:none}
+#toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:.9rem;z-index:9999}
+</style>
+</head>
+<body>
+
+<div id="setup" hidden>
+  <h1>Bouffeurs d'urbex</h1>
+  <p>Le site n'est pas encore relié à Firebase. Ouvre <code>index.html</code> sur GitHub, repère le bloc <code>firebaseConfig</code> au début du script et colle tes valeurs Firebase dedans.</p>
+</div>
+
+<section id="auth" hidden>
+  <h1>🌿 Bouffeurs d'urbex</h1>
+  <p class="muted">Espace privé de la bande.</p>
+  <div class="seg">
+    <button id="m-login" class="on" type="button">Connexion</button>
+    <button id="m-signup" type="button">Créer mon compte</button>
+  </div>
+  <form id="authform">
+    <input id="f-pseudo" placeholder="Ton pseudo" autocomplete="nickname" hidden>
+    <input id="f-email" type="email" placeholder="Email" autocomplete="email" required>
+    <input id="f-pass" type="password" placeholder="Mot de passe (6 caractères min)" autocomplete="current-password" required>
+    <input id="f-code" placeholder="Code d'accès de la bande" autocomplete="off" hidden>
+    <div class="err" id="autherr"></div>
+    <button class="primary" style="width:100%" id="authbtn">Se connecter</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <b>🌿 Bouffeurs d'urbex</b>
+    <span class="spacer"></span>
+    <span id="who" class="muted"></span>
+    <button class="small" id="logout">Quitter</button>
+  </header>
+
+  <main>
+    <section class="tab" id="tab-map">
+      <div id="mapbar">
+        <label class="row"><input type="checkbox" id="share" style="width:auto;margin:0"> Partager ma position</label>
+        <span class="muted" id="mapinfo"></span>
+        <span class="spacer"></span>
+        <button class="small" id="recenter">Recentrer</button>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <section class="tab" id="tab-chat">
+      <div class="row" style="margin-bottom:8px">
+        <h2 style="margin:0">Messages</h2>
+        <span class="spacer"></span>
+        <button class="small primary" id="callbtn">📞 Lancer un appel</button>
+      </div>
+      <div id="msgs"></div>
+      <form id="chatform">
+        <input id="chattext" placeholder="Écrire un message…" autocomplete="off" maxlength="500">
+        <button class="primary">Envoyer</button>
+      </form>
+    </section>
+
+    <section class="tab" id="tab-events">
+      <div class="card">
+        <h2>On fait quoi ce soir ?</h2>
+        <div id="poll"></div>
+        <details style="margin-top:10px">
+          <summary>Nouveau sondage</summary>
+          <form id="pollform" style="margin-top:8px">
+            <input id="p-q" value="On fait quoi ce soir ?" required>
+            <textarea id="p-opts" rows="4" placeholder="Une option par ligne" required></textarea>
+            <button class="primary">Lancer le sondage</button>
+          </form>
+        </details>
+      </div>
+      <h2>Agenda des sorties</h2>
+      <div class="card">
+        <form id="eventform">
+          <input id="e-title" placeholder="Quoi ? (ex : Sortie friche)" required>
+          <input id="e-date" type="datetime-local" required>
+          <input id="e-place" placeholder="Où / point de RDV">
+          <button class="primary">Ajouter la sortie</button>
+        </form>
+      </div>
+      <div id="events"></div>
+    </section>
+
+    <section class="tab" id="tab-todos">
+      <h2>Liste de courses</h2>
+      <form id="todoform" class="row" style="margin-bottom:12px">
+        <input id="t-text" placeholder="Ajouter (ex : chips, eau, piles)" required>
+        <button class="primary">Ajouter</button>
+      </form>
+      <div class="card" id="todos"></div>
+    </section>
+
+    <section class="tab" id="tab-tribunal">
+      <h2>⚖️ Tribunal de la semaine</h2>
+      <p class="muted" id="weeklabel"></p>
+      <div id="tribunal"></div>
+    </section>
+
+    <section class="tab" id="tab-team">
+      <div class="row" style="margin-bottom:10px">
+        <h2 style="margin:0">L'équipe</h2>
+        <span class="spacer"></span>
+        <button class="small" id="editcard">Modifier ma fiche</button>
+      </div>
+      <div id="team"></div>
+    </section>
+  </main>
+
+  <nav>
+    <button data-tab="map"><span>🗺️</span>Carte</button>
+    <button data-tab="chat"><span>💬</span>Chat</button>
+    <button data-tab="events"><span>📅</span>Sorties</button>
+    <button data-tab="todos"><span>🛒</span>Courses</button>
+    <button data-tab="tribunal"><span>⚖️</span>Tribunal</button>
+    <button data-tab="team"><span>🧑‍🤝‍🧑</span>Équipe</button>
+  </nav>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ====== A REMPLIR : colle ici ta config Firebase ====== */
+const firebaseConfig = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+/* Nom de la salle d'appel (change la fin pour qu'elle soit introuvable) */
+const CALL_ROOM = "BouffeursUrbex-CHANGE-MOI-48271";
+/* ====================================================== */
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const linkify = s => s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+const STATS = [["courage","Courage"],["discretion","Discrétion"],["orientation","Orientation"],["appetit","Appétit"]];
+const CATS = ["🏆 MVP de la semaine","💥 Pire fail","📍 Meilleure idée de spot","⏰ Le plus en retard"];
+const TABS = ["map","chat","events","todos","tribunal","team"];
+
+let auth, db, me = null, members = {}, unsubs = [];
+let map = null, markers = {}, fitted = false, firstMembers = true;
+let watchId = null, lastSent = 0, editing = false;
+let eventsData = [], pollData = null, todosData = [], tribData = {};
+
+function toast(msg){
+  const t = document.createElement("div");
+  t.id = "toast"; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
 }
+const onErr = e => toast("Erreur : " + (e.code || e.message));
+
+/* ---------- Démarrage ---------- */
+if (!firebaseConfig.apiKey) {
+  $("#setup").hidden = false;
+} else {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+  boot();
+}
+
+/* ---------- Connexion / création de compte ---------- */
+let mode = "login", signingUp = false;
+
+function setMode(m){
+  mode = m;
+  $("#m-login").classList.toggle("on", m === "login");
+  $("#m-signup").classList.toggle("on", m === "signup");
+  $("#f-pseudo").hidden = $("#f-code").hidden = m !== "signup";
+  $("#f-pseudo").required = $("#f-code").required = m === "signup";
+  $("#authbtn").textContent = m === "login" ? "Se connecter" : "Créer mon compte";
+  $("#f-pass").autocomplete = m === "login" ? "current-password" : "new-password";
+  $("#autherr").textContent = "";
+}
+
+function authMessage(e){
+  const map = {
+    "auth/email-already-in-use": "Cet email a déjà un compte.",
+    "auth/invalid-credential": "Email ou mot de passe incorrect.",
+    "auth/invalid-email": "Email invalide.",
+    "auth/weak-password": "Mot de passe trop court (6 caractères min).",
+    "auth/too-many-requests": "Trop d'essais, patiente un peu.",
+    "auth/operation-not-allowed": "Connexion email/mot de passe non activée dans Firebase.",
+    "auth/unauthorized-domain": "Domaine non autorisé dans Firebase (voir le guide)."
+  };
+  return map[e.code] || e.message;
+}
+
+function boot(){
+  $("#m-login").onclick = () => setMode("login");
+  $("#m-signup").onclick = () => setMode("signup");
+
+  $("#authform").onsubmit = async ev => {
+    ev.preventDefault();
+    $("#autherr").textContent = "";
+    const email = $("#f-email").value.trim(), pass = $("#f-pass").value;
+    try {
+      if (mode === "login") {
+        await signInWithEmailAndPassword(auth, email, pass);
+      } else {
+        const pseudo = $("#f-pseudo").value.trim().slice(0, 20);
+        const code = $("#f-code").value.trim();
+        signingUp = true;
+        const cred = await createUserWithEmailAndPassword(auth, email, pass);
+        try {
+          await setDoc(doc(db, "members", cred.user.uid), {
+            pseudo, code, title: "Nouvelle recrue",
+            stats: { courage: 5, discretion: 5, orientation: 5, appetit: 5 },
+            sharing: false, createdAt: serverTimestamp()
+          });
+        } catch (e) {
+          await deleteUser(cred.user);
+          signingUp = false;
+          showAuth();
+          throw new Error("Code d'accès incorrect.");
+        }
+        signingUp = false;
+        startApp(cred.user);
+      }
+    } catch (e) {
+      signingUp = false;
+      $("#autherr").textContent = authMessage(e);
+    }
+  };
+
+  onAuthStateChanged(auth, user => {
+    if (signingUp) return;
+    user ? startApp(user) : showAuth();
+  });
+
+  $("#logout").onclick = async () => {
+    try { await stopSharing(); } catch {}
+    await signOut(auth);
+  };
+}
+
+function showAuth(){
+  stopApp();
+  $("#app").hidden = true;
+  $("#auth").hidden = false;
+}
+
+/* ---------- Application ---------- */
+function startApp(user){
+  if (me === user.uid) return;
+  me = user.uid;
+  $("#auth").hidden = true;
+  $("#app").hidden = false;
+  if (!map) initMap();
+  showTab("map");
+
+  unsubs.push(onSnapshot(collection(db, "members"), snap => {
+    members = {};
+    snap.forEach(d => members[d.id] = { id: d.id, ...d.data() });
+    $("#who").textContent = members[me]?.pseudo || "";
+    renderMap(); renderTeam(); renderTribunal();
+    $("#share").checked = !!members[me]?.sharing;
+    if (firstMembers && members[me]) {
+      firstMembers = false;
+      if (members[me].sharing) startSharing();
+    }
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, "messages"), orderBy("createdAt", "desc"), limit(100)), snap => {
+    const arr = snap.docs.map(d => d.data()).reverse();
+    renderChat(arr);
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, "events"), orderBy("date")), snap => {
+    eventsData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderEvents();
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, "polls"), orderBy("createdAt", "desc"), limit(1)), snap => {
+    pollData = snap.docs[0] ? { id: snap.docs[0].id, ...snap.docs[0].data() } : null;
+    renderPoll();
+  }, onErr));
+
+  unsubs.push(onSnapshot(query(collection(db, "todos"), orderBy("createdAt")), snap => {
+    todosData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderTodos();
+  }, onErr));
+
+  unsubs.push(onSnapshot(collection(db, "tribunal"), snap => {
+    tribData = {};
+    snap.forEach(d => tribData[d.id] = d.data().votes || {});
+    renderTribunal();
+  }, onErr));
+}
+
+function stopApp(){
+  unsubs.forEach(f => f());
+  unsubs = [];
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  Object.values(markers).forEach(m => map && map.removeLayer(m));
+  markers = {}; fitted = false; firstMembers = true; me = null; members = {};
+}
+
+function showTab(t){
+  TABS.forEach(x => {
+    $("#tab-" + x).classList.toggle("active", x === t);
+    document.querySelector(`nav [data-tab="${x}"]`).classList.toggle("active", x === t);
+  });
+  if (t === "map") setTimeout(() => { map && map.invalidateSize(); renderMap(); }, 60);
+  if (t === "chat") setTimeout(() => { const b = $("#msgs"); b.scrollTop = b.scrollHeight; }, 60);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+/* ---------- Carte & localisation ---------- */
+function initMap(){
+  map = L.map("map").setView([46.6, 2.4], 5);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  setInterval(() => { if (me) renderMap(); }, 60000);
+}
+
+function renderMap(){
+  if (!map) return;
+  const now = Date.now(), pts = [];
+  Object.values(members).forEach(m => {
+    const live = m.sharing && typeof m.lat === "number" && typeof m.lng === "number";
+    if (!live) {
+      if (markers[m.id]) { map.removeLayer(markers[m.id]); delete markers[m.id]; }
+      return;
+    }
+    const t = m.locAt?.toMillis ? m.locAt.toMillis() : now;
+    const min = Math.max(0, Math.round((now - t) / 60000));
+    const label = esc(m.pseudo) + " · " + (min < 1 ? "à l'instant" : "il y a " + min + " min");
+    const ll = [m.lat, m.lng];
+    pts.push(ll);
+    if (!markers[m.id]) {
+      markers[m.id] = L.circleMarker(ll, { radius: 9, color: "#fff", weight: 2, fillColor: m.id === me ? "#2f6fed" : "#5a7a4a", fillOpacity: 1 })
+        .addTo(map).bindTooltip(label, { permanent: true, direction: "top", offset: [0, -8] });
+    } else {
+      markers[m.id].setLatLng(ll).setTooltipContent(label);
+    }
+  });
+  $("#mapinfo").textContent = pts.length ? pts.length + " visible(s)" : "Personne ne partage sa position";
+  if (!fitted && pts.length) { map.fitBounds(pts, { maxZoom: 16, padding: [40, 40] }); fitted = true; }
+  renderMap.pts = pts;
+}
+$("#recenter").onclick = () => { const p = renderMap.pts || []; if (p.length) map.fitBounds(p, { maxZoom: 16, padding: [40, 40] }); };
+
+function startSharing(){
+  if (!navigator.geolocation) { toast("Localisation non disponible"); $("#share").checked = false; return; }
+  if (watchId !== null) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    const now = Date.now();
+    if (now - lastSent < 10000) return;
+    lastSent = now;
+    updateDoc(doc(db, "members", me), { sharing: true, lat: p.coords.latitude, lng: p.coords.longitude, locAt: serverTimestamp() }).catch(onErr);
+  }, () => {
+    toast("Localisation refusée ou indisponible");
+    stopSharing();
+  }, { enableHighAccuracy: true, maximumAge: 5000 });
+}
+
+async function stopSharing(){
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (me) await updateDoc(doc(db, "members", me), { sharing: false, lat: null, lng: null });
+}
+$("#share").onchange = e => {
+  if (e.target.checked) { startSharing(); toast("Position partagée tant que cette page reste ouverte"); }
+  else stopSharing().catch(onErr);
+};
+
+/* ---------- Chat & appel ---------- */
+function renderChat(arr){
+  const box = $("#msgs");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.innerHTML = arr.map(m => {
+    const mine = m.uid === me;
+    const t = m.createdAt?.toDate?.();
+    const time = t ? t.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "…";
+    return `<div class="msg ${mine ? "mine" : ""}"><div class="meta">${mine ? "" : esc(m.pseudo) + " · "}${time}</div><div class="bubble">${linkify(esc(m.text))}</div></div>`;
+  }).join("");
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+function sendMessage(text){
+  return addDoc(collection(db, "messages"), { uid: me, pseudo: members[me]?.pseudo || "?", text, createdAt: serverTimestamp() });
+}
+$("#chatform").onsubmit = e => {
+  e.preventDefault();
+  const text = $("#chattext").value.trim();
+  if (!text) return;
+  $("#chattext").value = "";
+  sendMessage(text).then(() => { const b = $("#msgs"); b.scrollTop = b.scrollHeight; }).catch(onErr);
+};
+$("#callbtn").onclick = () => {
+  const url = "https://meet.jit.si/" + CALL_ROOM;
+  window.open(url, "_blank", "noopener");
+  sendMessage("📞 " + (members[me]?.pseudo || "Quelqu'un") + " a lancé un appel, rejoins : " + url).catch(onErr);
+};
+
+/* ---------- Sorties & sondage ---------- */
+function renderEvents(){
+  const now = new Date();
+  $("#events").innerHTML = eventsData.length ? eventsData.map(ev => {
+    const d = new Date(ev.date), past = d < now;
+    const going = (ev.going || []).map(u => esc(members[u]?.pseudo || "?"));
+    const mine = (ev.going || []).includes(me);
+    return `<div class="card event ${past ? "past" : ""}">
+      <h3>${esc(ev.title)}</h3>
+      <div class="muted">📅 ${d.toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}${ev.place ? " · 📍 " + esc(ev.place) : ""}</div>
+      <div style="margin:8px 0">Présents (${going.length}) : ${going.join(", ") || "personne pour l'instant"}</div>
+      <div class="row">
+        <button class="small ${mine ? "" : "primary"}" data-act="join" data-id="${ev.id}">${mine ? "Finalement non" : "Je viens"}</button>
+        ${ev.by === me ? `<button class="small" data-act="delevent" data-id="${ev.id}">Supprimer</button>` : ""}
+      </div></div>`;
+  }).join("") : '<p class="muted">Aucune sortie prévue.</p>';
+}
+$("#eventform").onsubmit = e => {
+  e.preventDefault();
+  addDoc(collection(db, "events"), { title: $("#e-title").value.trim(), date: $("#e-date").value, place: $("#e-place").value.trim(), by: me, going: [me], createdAt: serverTimestamp() })
+    .then(() => e.target.reset()).catch(onErr);
+};
+
+function renderPoll(){
+  const box = $("#poll");
+  if (!pollData) { box.innerHTML = '<p class="muted">Pas de sondage. Crées-en un juste en dessous.</p>'; return; }
+  const votes = pollData.votes || {};
+  const vals = Object.values(votes), total = vals.length;
+  box.innerHTML = `<p><b>${esc(pollData.question)}</b></p>` + pollData.options.map((o, i) => {
+    const n = vals.filter(v => v === i).length;
+    const voters = Object.keys(votes).filter(u => votes[u] === i).map(u => members[u]?.pseudo || "?");
+    return `<button class="opt ${votes[me] === i ? "on" : ""}" data-act="pvote" data-i="${i}">
+      <i class="bar" style="width:${total ? Math.round(n / total * 100) : 0}%"></i>
+      <span>${esc(o)}${voters.length ? ' <small class="muted">(' + voters.map(esc).join(", ") + ")</small>" : ""}</span><b>${n}</b></button>`;
+  }).join("");
+}
+$("#pollform").onsubmit = e => {
+  e.preventDefault();
+  const options = $("#p-opts").value.split("\n").map(s => s.trim()).filter(Boolean).slice(0, 8);
+  if (options.length < 2) return toast("Mets au moins 2 options");
+  addDoc(collection(db, "polls"), { question: $("#p-q").value.trim(), options, votes: {}, by: me, createdAt: serverTimestamp() })
+    .then(() => { $("#p-opts").value = ""; e.target.closest("details").open = false; }).catch(onErr);
+};
+
+/* ---------- Courses ---------- */
+function renderTodos(){
+  $("#todos").innerHTML = todosData.length ? todosData.map(t => `
+    <div class="todo ${t.done ? "done" : ""}">
+      <input type="checkbox" ${t.done ? "checked" : ""} data-act="todo" data-id="${t.id}">
+      <span class="spacer">${esc(t.text)} <small class="muted">${esc(members[t.by]?.pseudo || "")}</small></span>
+      <button class="small" data-act="deltodo" data-id="${t.id}">✕</button>
+    </div>`).join("") : '<p class="muted">La liste est vide.</p>';
+}
+$("#todoform").onsubmit = e => {
+  e.preventDefault();
+  addDoc(collection(db, "todos"), { text: $("#t-text").value.trim(), done: false, by: me, createdAt: serverTimestamp() })
+    .then(() => e.target.reset()).catch(onErr);
+};
+
+/* ---------- Tribunal ---------- */
+function weekKey(d = new Date()){
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = t.getUTCFullYear();
+  const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
+  return y + "-W" + String(w).padStart(2, "0");
+}
+
+function renderTribunal(){
+  const wk = weekKey();
+  $("#weeklabel").textContent = "Semaine " + wk.split("-W")[1] + " · les votes se remettent à zéro chaque lundi. Tu peux changer ton vote.";
+  $("#tribunal").innerHTML = CATS.map((c, i) => {
+    const votes = tribData[wk + "_" + i] || {};
+    const counts = {};
+    Object.values(votes).forEach(v => counts[v] = (counts[v] || 0) + 1);
+    const max = Math.max(0, ...Object.values(counts));
+    return `<div class="card"><h3>${c}</h3>` + Object.values(members).map(m =>
+      `<button class="cand ${votes[me] === m.id ? "on" : ""}" data-act="tvote" data-i="${i}" data-id="${m.id}"><span>${esc(m.pseudo)}</span><b>${counts[m.id] || 0}${max > 0 && counts[m.id] === max ? " 👑" : ""}</b></button>`
+    ).join("") + "</div>";
+  }).join("");
+}
+
+/* ---------- Fiches RPG ---------- */
+function renderTeam(){
+  if (editing) return;
+  $("#team").innerHTML = Object.values(members).map(m => {
+    const s = m.stats || {};
+    const lvl = Math.max(1, Math.round(STATS.reduce((a, [k]) => a + (s[k] || 0), 0) / STATS.length));
+    return `<div class="card rpg"><span class="lvl">Niv. ${lvl}</span><h3>${esc(m.pseudo)}${m.id === me ? " (toi)" : ""}</h3>
+      <div class="muted" style="margin-bottom:8px">${esc(m.title || "")}</div>` +
+      STATS.map(([k, l]) => `<div class="stat"><label>${l}</label><div class="track"><i style="width:${(s[k] || 0) * 5}%"></i></div><span>${s[k] || 0}</span></div>`).join("") + "</div>";
+  }).join("");
+}
+
+$("#editcard").onclick = () => {
+  const m = members[me];
+  if (!m) return;
+  if (!editing) {
+    editing = true;
+    $("#editcard").textContent = "Enregistrer";
+    const s = m.stats || {};
+    $("#team").innerHTML = `<div class="card"><h3>Ta fiche</h3>
+      <label class="muted">Ton titre (ex : Le Furtif Affamé)</label>
+      <input id="ed-title" maxlength="40" value="${esc(m.title || "")}">` +
+      STATS.map(([k, l]) => `<div class="stat"><label>${l}</label><input type="range" min="1" max="20" id="ed-${k}" value="${s[k] || 5}"><span id="v-${k}">${s[k] || 5}</span></div>`).join("") + "</div>";
+    STATS.forEach(([k]) => $("#ed-" + k).oninput = ev => $("#v-" + k).textContent = ev.target.value);
+  } else {
+    const stats = {};
+    STATS.forEach(([k]) => stats[k] = Number($("#ed-" + k).value));
+    updateDoc(doc(db, "members", me), { title: $("#ed-title").value.trim(), stats })
+      .then(() => { editing = false; $("#editcard").textContent = "Modifier ma fiche"; renderTeam(); }).catch(onErr);
+  }
+};
+
+/* ---------- Clics sur les boutons dynamiques ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (!b || !me) return;
+  const id = b.dataset.id, a = b.dataset.act;
+  if (a === "join") {
+    const ev = eventsData.find(x => x.id === id);
+    const going = (ev?.going || []).includes(me);
+    updateDoc(doc(db, "events", id), { going: going ? arrayRemove(me) : arrayUnion(me) }).catch(onErr);
+  } else if (a === "delevent") {
+    deleteDoc(doc(db, "events", id)).catch(onErr);
+  } else if (a === "pvote" && pollData) {
+    updateDoc(doc(db, "polls", pollData.id), { ["votes." + me]: Number(b.dataset.i) }).catch(onErr);
+  } else if (a === "deltodo") {
+    deleteDoc(doc(db, "todos", id)).catch(onErr);
+  } else if (a === "tvote") {
+    if (id === me) return toast("Pas de vote pour toi-même 😏");
+    setDoc(doc(db, "tribunal", weekKey() + "_" + b.dataset.i), { votes: { [me]: id } }, { merge: true }).catch(onErr);
+  }
+});
+document.addEventListener("change", e => {
+  const b = e.target.closest('[data-act="todo"]');
+  if (b) updateDoc(doc(db, "todos", b.dataset.id), { done: b.checked }).catch(onErr);
+});
+</script>
+</body>
+</html>
