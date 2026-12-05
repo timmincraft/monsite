@@ -1,7 +1,19 @@
-<!DOCTYPE html>
-<html>
-  <head><title>Mon site</title></head>
-  <body>
-    <h1>Bonjour le monde !</h1>
-  </body>
-</html>
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function isMember() {
+      return request.auth != null &&
+        exists(/databases/$(db)/documents/members/$(request.auth.uid));
+    }
+    match /members/{uid} {
+      allow read: if isMember();
+      allow create: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.code == get(/databases/$(db)/documents/config/access).data.code;
+      allow update: if isMember() && request.auth.uid == uid;
+    }
+    match /config/{d} { allow read, write: if false; }
+    match /{col}/{docId} {
+      allow read, write: if isMember() && col != 'members' && col != 'config';
+    }
+  }
+}
