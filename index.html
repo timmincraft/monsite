@@ -256,13 +256,34 @@ details.card summary{cursor:pointer;font-weight:700}
 @keyframes toastA{0%{opacity:0;transform:translate(-50%,-20px)}10%,88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-10px)}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
-/* Appel WebRTC */
-.call-videos{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;max-height:52dvh;overflow:auto}
-.call-tile{position:relative;min-height:145px;background:#07110f;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.call-tile video{width:100%;height:100%;min-height:145px;object-fit:cover;display:block}
-.call-tile span{position:absolute;left:8px;bottom:8px;padding:4px 8px;background:rgba(0,0,0,.65);border-radius:8px;font-size:.78rem;color:#fff}
-.call-tile.local video{transform:scaleX(-1)}
-@media(max-width:520px){.call-videos{grid-template-columns:repeat(2,minmax(0,1fr))}.call-tile,.call-tile video{min-height:120px}}
+/* Interface d'appel façon WhatsApp */
+.wa-call{position:fixed;inset:0;z-index:4500;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 50% 25%,#123d33,#071612 70%,#040c0a);color:#fff;padding:calc(28px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));animation:waIn .3s var(--ease)}
+@keyframes waIn{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+.wa-top{text-align:center;z-index:2;margin-top:12px}
+.wa-enc{font-size:.75rem;color:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;gap:5px;margin-bottom:16px}
+.wa-name{font-size:1.65rem;font-weight:700;letter-spacing:-.02em;margin:14px 0 4px}
+.wa-sub{font-size:.95rem;color:#8ad8b8;font-weight:500}
+.wa-pulse-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;margin:10px 0}
+.wa-pulse-wrap::before,.wa-pulse-wrap::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid rgba(37,211,102,.45);animation:waRing 2s ease-out infinite}
+.wa-pulse-wrap::after{animation-delay:1s}
+@keyframes waRing{0%{transform:scale(.9);opacity:.85}100%{transform:scale(1.65);opacity:0}}
+.wa-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px;padding:6px;z-index:1}
+.wa-grid.has-remote .wa-tile.local{position:fixed;top:calc(16px + env(safe-area-inset-top));right:16px;width:105px;height:148px;z-index:3;border-radius:16px;box-shadow:0 10px 25px rgba(0,0,0,.65);border:1.5px solid rgba(255,255,255,.25)}
+.wa-tile{position:relative;width:100%;height:100%;background:#0a1c17;border-radius:18px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.wa-tile video{width:100%;height:100%;object-fit:cover;display:block}
+.wa-tile.local video{transform:scaleX(-1)}
+.wa-tile .wa-tag{position:absolute;left:10px;bottom:10px;padding:4px 10px;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);border-radius:999px;font-size:.78rem;font-weight:600}
+.wa-bar{position:relative;z-index:3;display:flex;align-items:center;justify-content:center;gap:22px;padding:14px 22px;border-radius:999px;background:rgba(15,32,28,.82);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.12);margin:0 auto}
+.wa-btn{width:56px;height:56px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:rgba(255,255,255,.14);transition:transform .2s var(--spring),background .2s}
+.wa-btn:active{transform:scale(.9)}
+.wa-btn.off{background:#fff;color:#0b1a16}
+.wa-btn.hangup{width:64px;height:64px;background:#ff3b30;color:#fff;box-shadow:0 8px 24px rgba(255,59,48,.45)}
+.wa-btn.accept{width:68px;height:68px;background:#25d366;color:#fff;box-shadow:0 8px 28px rgba(37,211,102,.5);animation:waBounce 1.2s ease-in-out infinite}
+.wa-btn.decline{width:68px;height:68px;background:#ff3b30;color:#fff;box-shadow:0 8px 28px rgba(255,59,48,.45)}
+@keyframes waBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.wa-in-actions{display:flex;justify-content:space-around;align-items:center;width:100%;max-width:340px;margin:0 auto 20px}
+.wa-in-col{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.88rem;font-weight:600}
+#callbtn.live-call{background:#25d366;color:#04210f;border-color:#25d366;animation:waBounce 1.5s infinite}
 </style>
 </head>
 <body>
@@ -380,8 +401,6 @@ const firebaseConfig = {
   messagingSenderId: "667898155426",
   appId: "1:667898155426:web:8fb855877b6580f554e2fb"
 };
-/* Nom de la salle d'appel (change la fin pour qu'elle soit introuvable) */
-const CALL_ROOM = "BouffeursUrbex-CHANGE-MOI-48271";
 const VAPID_PUBLIC_KEY = "BIYAVe-o6yit2YaFWrAqs0WALdFNfmVSt8pKOj44dlbZgE4pDriylUHLskBlCxcbSxmYUZ9mv208qvIurCMVXwU";
 /* ============================= */
 
@@ -409,6 +428,56 @@ let chatReady = false;
 const chatEls = new Map(), chatData = new Map();
 const seen = { ev: new Set(), pl: new Set(), team: new Set() };
 const markNew = (k, id) => { if (seen[k].has(id)) return false; seen[k].add(id); return true; };
+
+/* ---------- Moteur audio synthétisé (Tonalités WhatsApp + Notif) ---------- */
+let audioCtx = null;
+function getAudioCtx(){
+  if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+document.addEventListener("pointerdown", () => getAudioCtx(), { passive: true });
+
+function playTone(freqs, dur = 0.14, gap = 0.06, type = "sine", vol = 0.14){
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  let t = ctx.currentTime;
+  freqs.forEach(f => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, t);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t); osc.stop(t + dur + 0.01);
+    t += dur + gap;
+  });
+}
+
+let ringTimer = null;
+function startRingtone(mode){
+  stopRingtone();
+  const play = () => {
+    if (mode === "incoming") {
+      // Sonnerie d'appel entrant type WhatsApp
+      playTone([587.33, 783.99, 987.77, 1174.66], 0.13, 0.04, "sine", 0.18);
+      setTimeout(() => { if (ringTimer) playTone([587.33, 783.99, 987.77, 1174.66], 0.13, 0.04, "sine", 0.18); }, 750);
+    } else {
+      // Tonalité d'appel sortant (bip... bip...)
+      playTone([440, 480], 0.45, 0, "sine", 0.1);
+    }
+  };
+  play();
+  ringTimer = setInterval(play, mode === "incoming" ? 2800 : 3200);
+}
+function stopRingtone(){
+  if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+}
+function playHangupSound(){ playTone([480, 340], 0.14, 0.04, "sine", 0.14); }
+function playNotifSound(){ playTone([659.25, 880], 0.1, 0.03, "sine", 0.1); }
 
 /* ---------- Utilitaires ---------- */
 function toast(msg){
@@ -441,7 +510,6 @@ function weekKey(d = new Date()){
   const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
   return y + "-W" + String(w).padStart(2, "0");
 }
-/* La semaine de vote bascule le dimanche à 20h (heure locale) */
 const voteWeek = () => weekKey(new Date(Date.now() + 4 * 3600e3));
 function nextReveal(){
   const n = new Date(), t = new Date(n);
@@ -479,7 +547,12 @@ function openSheet(title, html){
   requestAnimationFrame(() => requestAnimationFrame(() => ov.classList.add("open")));
   return ov;
 }
-function closeSheet(ov){ if (ov._callCleanup) { const cleanup = ov._callCleanup; ov._callCleanup = null; cleanup(); } ov.classList.remove("open"); setTimeout(() => ov.remove(), 400); }
+function closeSheet(ov){
+  if (!ov) return;
+  if (ov._callCleanup) { const cleanup = ov._callCleanup; ov._callCleanup = null; cleanup(); }
+  ov.classList.remove("open");
+  setTimeout(() => ov.remove(), 400);
+}
 function growBars(root){
   const els = root.querySelectorAll("[data-w]");
   els.forEach(el => { el.style.transition = "none"; el.style.width = "0%"; });
@@ -501,7 +574,6 @@ document.addEventListener("pointerdown", e => {
 
 /* ---------- Connexion ---------- */
 let signingUp = false;
-
 function authMessage(e){
   const m = {
     "auth/email-already-in-use": "Cet email a déjà un compte.",
@@ -510,7 +582,7 @@ function authMessage(e){
     "auth/weak-password": "Mot de passe trop court (6 caractères min).",
     "auth/too-many-requests": "Trop d'essais, patiente un peu.",
     "auth/operation-not-allowed": "Connexion email/mot de passe non activée dans Firebase.",
-    "auth/unauthorized-domain": "Domaine non autorisé dans Firebase (voir le guide).",
+    "auth/unauthorized-domain": "Domaine non autorisé dans Firebase.",
     "auth/network-request-failed": "Pas de connexion internet."
   };
   return m[e.code] || e.message;
@@ -564,57 +636,112 @@ function showAuth(){
   $("#auth").hidden = false;
 }
 
-/* ---------- Notifications push ---------- */
-async function enablePushNotifications(){
-  if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-    toast("Les notifications ne sont pas prises en charge par ce navigateur.");
-    return;
+/* ---------- Système complet de Notifications (Temps réel + Push FCM) ---------- */
+let notifReadyAt = 0;
+const shownNotifIds = new Set();
+
+function updateNotifBtnState(){
+  const b = $("#notifbtn");
+  if (!b) return;
+  if ("Notification" in window && Notification.permission === "granted") {
+    b.textContent = "🔔 Activées";
+    b.style.borderColor = "var(--acc)";
+    b.style.color = "var(--acc)";
+  } else {
+    b.textContent = "🔔 Notifs";
+    b.style.borderColor = "";
+    b.style.color = "";
   }
-  if (!window.isSecureContext) {
-    toast("Les notifications nécessitent le site en HTTPS.");
+}
+
+async function enablePushNotifications(silent = false){
+  if (!("Notification" in window)) {
+    if (!silent) toast("Les notifications ne sont pas supportées par ce navigateur.");
     return;
   }
   try {
-    const supported = await isSupported();
-    if (!supported) { toast("Firebase Messaging n'est pas pris en charge ici."); return; }
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") { toast("Autorisation des notifications refusée."); return; }
-    pushRegistration = await navigator.serviceWorker.register(new URL("./urbex.sw.js", document.baseURI).toString());
-    messaging = getMessaging();
-    const token = await getToken(messaging, { vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: pushRegistration });
-    if (!token) { toast("Impossible d'obtenir le jeton de notification."); return; }
-    let deviceId = localStorage.getItem("bouffeurs-push-device");
-    if (!deviceId) { deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)); localStorage.setItem("bouffeurs-push-device", deviceId); }
-    await setDoc(doc(db, "pushTokens", me + "_" + deviceId), {
-      uid: me, token, updatedAt: serverTimestamp(), platform: navigator.userAgent
-    });
-    onMessage(messaging, payload => {
-      const title = payload.notification?.title || payload.data?.title || "Bouffeurs d'urbex";
-      const body = payload.notification?.body || payload.data?.body || "Tu as une nouvelle notification.";
-      toast(body);
-      if (pushRegistration && document.visibilityState === "visible") {
-        pushRegistration.showNotification(title, { body, icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", data: { url: payload.data?.url || "./index.html" } }).catch(() => {});
+    let permission = Notification.permission;
+    if (permission !== "granted" && !silent) {
+      permission = await Notification.requestPermission();
+    }
+    updateNotifBtnState();
+    if (permission !== "granted") {
+      if (!silent) toast("Autorise les notifications dans ton navigateur.");
+      return;
+    }
+
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      pushRegistration = await navigator.serviceWorker.register(new URL("./urbex.sw.js", document.baseURI).toString()).catch(() => null);
+      const supported = await isSupported().catch(() => false);
+      if (supported && pushRegistration) {
+        messaging = getMessaging();
+        const token = await getToken(messaging, { vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: pushRegistration }).catch(() => null);
+        if (token && me) {
+          let deviceId = localStorage.getItem("bouffeurs-push-device");
+          if (!deviceId) {
+            deviceId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+            localStorage.setItem("bouffeurs-push-device", deviceId);
+          }
+          await setDoc(doc(db, "pushTokens", me + "_" + deviceId), {
+            uid: me, token, updatedAt: serverTimestamp(), platform: navigator.userAgent
+          }).catch(() => {});
+        }
+        onMessage(messaging, payload => {
+          const title = payload.notification?.title || payload.data?.title || "Bouffeurs d'urbex";
+          const body = payload.notification?.body || payload.data?.body || "Nouvelle activité dans le groupe";
+          showSystemNotification(title, body, payload.data?.tab || "chat");
+        });
       }
-    });
-    const b = $("#notifbtn");
-    if (b) { b.textContent = "🔔 Activées"; b.disabled = true; b.title = "Notifications activées sur cet appareil"; }
-    toast("Notifications activées sur cet appareil !");
+    }
+    if (!silent) toast("Notifications activées pour toutes les actions !");
   } catch (e) {
-    console.error("Notifications:", e);
-    toast("Activation impossible : " + (e.code || e.message || "erreur Firebase"));
+    console.warn("Notifications:", e);
+    if (!silent) toast("Notifications locales activées.");
   }
+}
+
+function showSystemNotification(title, body, tab = "chat", tag = undefined){
+  playNotifSound();
+  toast(`${title} : ${body}`);
+  if ("Notification" in window && Notification.permission === "granted") {
+    const opts = { body, icon: "./icons/icon-192.png", badge: "./icons/icon-192.png", tag: tag || ("urbex-" + Date.now()), data: { tab } };
+    if (pushRegistration && pushRegistration.showNotification) {
+      pushRegistration.showNotification(title, opts).catch(() => {
+        try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); showTab(tab); n.close(); }; } catch {}
+      });
+    } else {
+      try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); showTab(tab); n.close(); }; } catch {}
+    }
+  }
+}
+
+// Diffuse une notification à tout le monde (jamais appelée pour le Tribunal ni les notes d'équipe anonymes)
+function broadcastAction(title, body, tab = "chat"){
+  if (!me) return;
+  addDoc(collection(db, "notifications"), {
+    uid: me,
+    pseudo: members[me]?.pseudo || "Un membre",
+    title,
+    body,
+    tab,
+    createdAt: serverTimestamp()
+  }).catch(() => {});
 }
 
 /* ---------- Démarrage / arrêt ---------- */
 function startApp(user){
   if (me === user.uid) return;
   me = user.uid;
-  document.querySelectorAll(".overlay").forEach(o => o.remove());
+  notifReadyAt = Date.now() - 2000;
+  shownNotifIds.clear();
+  document.querySelectorAll(".overlay,.wa-call").forEach(o => o.remove());
   $("#auth").hidden = true;
   $("#app").hidden = false;
   if (!map) initMap();
   showTab("map");
   lastVW = voteWeek();
+  updateNotifBtnState();
+  enablePushNotifications(true);
 
   unsubs.push(onSnapshot(collection(db, "members"), snap => {
     members = {};
@@ -631,6 +758,39 @@ function startApp(user){
       if (members[me].sharing) startSharing();
     }
   }, onErr));
+
+  // Écoute des notifications en temps réel pour tout le groupe
+  unsubs.push(onSnapshot(query(collection(db, "notifications"), orderBy("createdAt", "desc"), limit(15)), snap => {
+    snap.docChanges().forEach(ch => {
+      if (ch.type !== "added") return;
+      const id = ch.doc.id;
+      if (shownNotifIds.has(id)) return;
+      shownNotifIds.add(id);
+      const n = ch.doc.data();
+      if (n.uid === me) return; // Ne pas notifier l'auteur de l'action
+      const created = n.createdAt?.toMillis ? n.createdAt.toMillis() : Date.now();
+      if (created < notifReadyAt) return; // Ignorer l'historique avant connexion
+      showSystemNotification(n.title || "Bouffeurs d'urbex", n.body || "", n.tab || "chat", id);
+    });
+  }, () => {}));
+
+  // Écoute des appels entrants façon WhatsApp
+  unsubs.push(onSnapshot(query(collection(db, "callSessions"), where("active", "==", true), limit(1)), snap => {
+    const btn = $("#callbtn");
+    if (snap.empty) {
+      btn?.classList.remove("live-call");
+      dismissIncomingCall();
+      return;
+    }
+    btn?.classList.add("live-call");
+    const callDoc = snap.docs[0];
+    const data = callDoc.data();
+    const age = data.createdAt?.toMillis ? Date.now() - data.createdAt.toMillis() : 0;
+    if (age > 4 * 3600e3) return; // Ignore les sessions abandonnées > 4h
+    if (!activeCall && data.creatorUid !== me && !declinedCalls.has(callDoc.id)) {
+      showIncomingCallUI(callDoc.id, data.creatorUid);
+    }
+  }, () => {}));
 
   unsubs.push(onSnapshot(query(collection(db, "messages"), orderBy("createdAt", "desc"), limit(60)), snap => {
     if (!chatReady) {
@@ -687,6 +847,9 @@ function startApp(user){
 }
 
 function stopApp(){
+  stopRingtone();
+  dismissIncomingCall();
+  if (activeCall) { activeCall.leave(); }
   unsubs.forEach(f => f()); unsubs = [];
   timers.forEach(clearInterval); timers = [];
   if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
@@ -735,14 +898,20 @@ function openProfile(){
       const photo = await compressImage(f, 160, 0.82, true);
       await updateDoc(doc(db, "members", me), { photo });
       ov.querySelector("#pav").innerHTML = avatar({ ...m, photo }, 96);
+      broadcastAction("Profil mis à jour", `${m.pseudo || "Un membre"} a changé sa photo de profil.`, "team");
       toast("Photo mise à jour");
     } catch (err) { onErr(err); }
   };
   ov.querySelector("#pr-save").onclick = () => {
     const pseudo = ov.querySelector("#pr-pseudo").value.trim().slice(0, 20);
     if (!pseudo) return toast("Il faut un pseudo");
-    updateDoc(doc(db, "members", me), { pseudo, title: ov.querySelector("#pr-title").value.trim().slice(0, 40) })
-      .then(() => { closeSheet(ov); toast("Profil enregistré"); }).catch(onErr);
+    const title = ov.querySelector("#pr-title").value.trim().slice(0, 40);
+    updateDoc(doc(db, "members", me), { pseudo, title })
+      .then(() => {
+        closeSheet(ov);
+        broadcastAction("Profil mis à jour", `${pseudo} a modifié son profil.`, "team");
+        toast("Profil enregistré");
+      }).catch(onErr);
   };
   ov.querySelector("#pr-out").onclick = async () => {
     closeSheet(ov);
@@ -757,7 +926,6 @@ function initMap(){
   L.control.zoom({ position: "bottomright" }).addTo(map);
   let k = "light";
   try { k = localStorage.getItem("layer") || "light"; } catch {}
-  // Les anciennes préférences "dark" sont automatiquement remplacées par la carte claire.
   setLayer(LAYERS[k] ? k : "light");
   map.on("click", e => { if (pickCb) { const cb = pickCb; pickCb = null; cb(e.latlng); } });
 }
@@ -842,14 +1010,21 @@ function renderPlaceMarkers(){
   Object.keys(placeMarkers).forEach(id => { if (!ids.has(id)) { map.removeLayer(placeMarkers[id]); delete placeMarkers[id]; } });
 }
 
-function startSharing(){
+function startSharing(notify = false){
   if (!navigator.geolocation) { toast("Localisation non disponible"); $("#share").checked = false; return; }
   if (watchId !== null) return;
+  let announced = !notify;
   watchId = navigator.geolocation.watchPosition(p => {
     const now = Date.now();
     if (now - lastSent < 10000) return;
     lastSent = now;
-    updateDoc(doc(db, "members", me), { sharing: true, lat: p.coords.latitude, lng: p.coords.longitude, locAt: serverTimestamp() }).catch(onErr);
+    updateDoc(doc(db, "members", me), { sharing: true, lat: p.coords.latitude, lng: p.coords.longitude, locAt: serverTimestamp() })
+      .then(() => {
+        if (!announced) {
+          announced = true;
+          broadcastAction("Position partagée 📍", `${members[me]?.pseudo || "Un membre"} partage sa position sur la carte.`, "map");
+        }
+      }).catch(onErr);
   }, () => {
     toast("Localisation refusée ou indisponible");
     $("#share").checked = false;
@@ -861,7 +1036,7 @@ async function stopSharing(){
   if (me) await updateDoc(doc(db, "members", me), { sharing: false, lat: null, lng: null });
 }
 $("#share").onchange = e => {
-  if (e.target.checked) { startSharing(); toast("Position partagée tant que cette page reste ouverte"); }
+  if (e.target.checked) { startSharing(true); toast("Position partagée tant que cette page reste ouverte"); }
   else stopSharing().catch(onErr);
 };
 
@@ -911,8 +1086,16 @@ function toggleReaction(id, emo){
   const cur = (chatData.get(id)?.reactions || {})[me];
   updateDoc(doc(db, "messages", id), { ["reactions." + me]: cur === emo ? deleteField() : emo }).catch(onErr);
 }
-function sendMessage(data){
-  return addDoc(collection(db, "messages"), { uid: me, pseudo: members[me]?.pseudo || "?", text: "", ...data, createdAt: serverTimestamp() });
+function sendMessage(data, silentNotif = false){
+  const pseudo = members[me]?.pseudo || "Un membre";
+  return addDoc(collection(db, "messages"), { uid: me, pseudo, text: "", ...data, createdAt: serverTimestamp() })
+    .then(ref => {
+      if (!silentNotif) {
+        const preview = data.img ? "📷 A envoyé une photo" : (data.text || "").slice(0, 70);
+        broadcastAction(`💬 ${pseudo}`, preview, "chat");
+      }
+      return ref;
+    });
 }
 $("#chatform").onsubmit = e => {
   e.preventDefault();
@@ -934,123 +1117,321 @@ $("#file").onchange = async e => {
     await sendMessage({ img, text });
   } catch (err) { onErr(err); }
 };
-/* ---------- Appels audio/vidéo WebRTC + signalisation Firestore ----------
-   Aucun service de visioconférence tiers (Jitsi/Meet). Firebase ne sert qu'à
-   échanger les offres/réponses et candidats ICE. Le média passe en P2P quand
-   les réseaux le permettent. Sans serveur TURN, certains réseaux bloqueront l'appel. */
+
+/* ---------- Appels audio/vidéo WebRTC style WhatsApp ---------- */
 let activeCall = null;
+let incomingOverlay = null;
+const declinedCalls = new Set();
+
+const ICE_CONFIG = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:global.stun.twilio.com:3478" }
+  ]
+};
+
 function callPairId(a, b){ return [a, b].sort().map(x => String(x).replace(/[^a-zA-Z0-9_-]/g, "_")).join("__"); }
-function addVideoTile(root, uid, label, stream, muted=false){
+
+function dismissIncomingCall(){
+  if (incomingOverlay) {
+    stopRingtone();
+    incomingOverlay.remove();
+    incomingOverlay = null;
+  }
+}
+
+function showIncomingCallUI(sessionId, creatorUid){
+  if (incomingOverlay || activeCall) return;
+  const caller = members[creatorUid] || { id: creatorUid, pseudo: "La bande" };
+  startRingtone("incoming");
+  const ov = document.createElement("div");
+  ov.className = "wa-call";
+  ov.innerHTML = `
+    <div class="wa-top">
+      <div class="wa-enc">🔒 Appel de groupe chiffré</div>
+      <div class="wa-pulse-wrap">${avatar(caller, 108)}</div>
+      <div class="wa-name">${esc(caller.pseudo)}</div>
+      <div class="wa-sub">Appel vidéo entrant…</div>
+    </div>
+    <div class="wa-in-actions">
+      <div class="wa-in-col">
+        <button type="button" class="wa-btn decline" id="wa-decline" aria-label="Refuser">
+          <svg class="i" style="width:28px;height:28px;transform:rotate(135deg)" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+        </button>
+        <span>Refuser</span>
+      </div>
+      <div class="wa-in-col">
+        <button type="button" class="wa-btn accept" id="wa-accept" aria-label="Décrocher">
+          <svg class="i" style="width:28px;height:28px" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+        </button>
+        <span>Décrocher</span>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+  incomingOverlay = ov;
+
+  ov.querySelector("#wa-decline").onclick = () => {
+    declinedCalls.add(sessionId);
+    playHangupSound();
+    dismissIncomingCall();
+  };
+  ov.querySelector("#wa-accept").onclick = () => {
+    dismissIncomingCall();
+    enterCall(sessionId, creatorUid).catch(e => {
+      console.error(e);
+      toast("Impossible de rejoindre l'appel.");
+    });
+  };
+}
+
+function addVideoTile(root, uid, label, stream, muted = false){
   let tile = root.querySelector(`[data-peer="${CSS.escape(uid)}"]`);
   if (!tile) {
-    tile = document.createElement("div"); tile.className = "call-tile"; tile.dataset.peer = uid;
-    tile.innerHTML = `<video autoplay playsinline ${muted ? "muted" : ""}></video><span></span>`;
+    tile = document.createElement("div");
+    tile.className = "wa-tile" + (uid === me ? " local" : "");
+    tile.dataset.peer = uid;
+    tile.innerHTML = `<video autoplay playsinline ${muted ? "muted" : ""}></video><span class="wa-tag"></span>`;
     root.appendChild(tile);
   }
-  tile.querySelector("span").textContent = label || "Membre";
+  tile.querySelector(".wa-tag").textContent = label || "Membre";
   const video = tile.querySelector("video");
-  if (video.srcObject !== stream) video.srcObject = stream;
+  if (video.srcObject !== stream) {
+    video.srcObject = stream;
+    video.play().catch(() => {});
+  }
+  updateCallGridLayout(root);
   return tile;
 }
+
+function updateCallGridLayout(root){
+  const hasRemote = root.querySelectorAll(".wa-tile:not(.local)").length > 0;
+  root.classList.toggle("has-remote", hasRemote);
+}
+
 async function startOrJoinCall(){
   if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
-    toast("Appels WebRTC indisponibles dans ce navigateur. Essaie en HTTPS avec un navigateur récent."); return;
+    toast("Appels WebRTC indisponibles dans ce navigateur (HTTPS requis).");
+    return;
   }
-  if (activeCall) { toast("Tu es déjà dans un appel."); return; }
+  if (activeCall) return;
+  dismissIncomingCall();
   let sessionId = null, creatorUid = me;
   try {
     const active = await getDocs(query(collection(db, "callSessions"), where("active", "==", true), limit(1)));
     if (!active.empty) {
-      sessionId = active.docs[0].id;
-      creatorUid = active.docs[0].data().creatorUid || "";
-    } else {
-      const created = await addDoc(collection(db, "callSessions"), { active: true, creatorUid: me, createdAt: serverTimestamp() });
+      const docSnap = active.docs[0];
+      const age = docSnap.data().createdAt?.toMillis ? Date.now() - docSnap.data().createdAt.toMillis() : 0;
+      if (age > 4 * 3600e3) {
+        await updateDoc(doc(db, "callSessions", docSnap.id), { active: false }).catch(() => {});
+      } else {
+        sessionId = docSnap.id;
+        creatorUid = docSnap.data().creatorUid || "";
+      }
+    }
+    if (!sessionId) {
+      const created = await addDoc(collection(db, "callSessions"), {
+        active: true,
+        creatorUid: me,
+        creatorPseudo: members[me]?.pseudo || "Un membre",
+        createdAt: serverTimestamp()
+      });
       sessionId = created.id;
+      creatorUid = me;
     }
     await enterCall(sessionId, creatorUid);
   } catch (e) {
     console.error("WebRTC call start:", e);
-    toast("Impossible de démarrer l'appel : " + (e.code || e.message || "erreur Firebase"));
+    toast("Impossible de démarrer l'appel : " + (e.code || e.message));
   }
 }
+
 async function enterCall(sessionId, creatorUid){
-  const ov = openSheet("Appel de groupe", `<p class="muted" id="call-status">Connexion au micro et à la caméra…</p><div id="call-videos" class="call-videos"></div><div class="row" style="margin-top:12px;gap:8px"><button type="button" class="btn" id="call-mic">🎙️ Micro actif</button><button type="button" class="btn" id="call-camera">📷 Caméra active</button><button type="button" class="btn danger" id="leave-call">Quitter</button></div><p class="muted" style="margin-top:10px">Appel WebRTC : la vidéo et l'audio passent directement entre appareils lorsque le réseau le permet.</p>`);
-  const root = ov.querySelector("#call-videos"), status = ov.querySelector("#call-status");
   let localStream;
-  try { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } }); }
-  catch (e) { closeSheet(ov); toast("Autorise le micro et la caméra dans les réglages du navigateur."); throw e; }
-  const state = { sessionId, creatorUid, ov, localStream, peers: new Map(), unsub: [], closed: false, participants: new Set() };
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+  } catch (e) {
+    // Repli audio seul si la caméra est bloquée ou absente
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      toast("Caméra indisponible, appel en mode audio.");
+    } catch {
+      toast("Autorise le micro et la caméra dans les réglages du navigateur.");
+      throw e;
+    }
+  }
+
+  const callerInfo = creatorUid === me ? { id: me, pseudo: "Appel de groupe" } : (members[creatorUid] || { id: creatorUid, pseudo: "Appel de groupe" });
+  const ov = document.createElement("div");
+  ov.className = "wa-call";
+  ov.innerHTML = `
+    <div class="wa-grid" id="wa-grid"></div>
+    <div class="wa-top" id="wa-header">
+      <div class="wa-enc">🔒 Bouffeurs d'urbex</div>
+      <div class="wa-pulse-wrap" id="wa-avatar">${avatar(callerInfo, 92)}</div>
+      <div class="wa-name" id="wa-title">${esc(callerInfo.pseudo)}</div>
+      <div class="wa-sub" id="wa-status">${creatorUid === me ? "Appel en cours…" : "Connexion…"}</div>
+    </div>
+    <div class="wa-bar">
+      <button type="button" class="wa-btn" id="wa-flip" title="Changer de caméra">
+        <svg class="i" viewBox="0 0 24 24"><path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2"/></svg>
+      </button>
+      <button type="button" class="wa-btn" id="wa-cam" title="Caméra">
+        <svg class="i" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg>
+      </button>
+      <button type="button" class="wa-btn" id="wa-mic" title="Micro">
+        <svg class="i" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+      </button>
+      <button type="button" class="wa-btn hangup" id="wa-hangup" title="Raccrocher">
+        <svg class="i" style="width:26px;height:26px;transform:rotate(135deg)" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+      </button>
+    </div>`;
+  document.body.appendChild(ov);
+
+  const root = ov.querySelector("#wa-grid");
+  const statusEl = ov.querySelector("#wa-status");
+  const avatarWrap = ov.querySelector("#wa-avatar");
+  let callSeconds = 0, callTimer = null, facing = "user";
+
+  if (creatorUid === me) startRingtone("outgoing");
+
+  const startCallClock = () => {
+    stopRingtone();
+    if (callTimer) return;
+    callTimer = setInterval(() => {
+      callSeconds++;
+      const m = String(Math.floor(callSeconds / 60)).padStart(2, "0");
+      const s = String(callSeconds % 60).padStart(2, "0");
+      statusEl.textContent = `${m}:${s}`;
+    }, 1000);
+  };
+
+  const state = {
+    sessionId, creatorUid, ov, localStream, peers: new Map(), unsub: [], closed: false,
+    leave: async () => {
+      if (state.closed) return;
+      state.closed = true;
+      stopRingtone();
+      playHangupSound();
+      if (callTimer) clearInterval(callTimer);
+      state.unsub.forEach(fn => { try { fn(); } catch {} });
+      state.peers.forEach(p => { p.unsub.forEach(fn => { try { fn(); } catch {} }); p.pc.close(); });
+      state.peers.clear();
+      state.localStream.getTracks().forEach(t => t.stop());
+      ov.remove();
+      if (activeCall === state) activeCall = null;
+      try { await deleteDoc(ownParticipant); } catch {}
+      // Fermer la session s'il ne reste plus personne ou si le créateur raccroche
+      try {
+        const rem = await getDocs(participantsRef);
+        if (rem.empty || state.creatorUid === me) {
+          await updateDoc(callRef, { active: false, endedAt: serverTimestamp() });
+        }
+      } catch {}
+    }
+  };
   activeCall = state;
-  const localTile = addVideoTile(root, me, (members[me]?.pseudo || "Toi") + " (toi)", localStream, true);
-  localTile.classList.add("local");
+
+  addVideoTile(root, me, (members[me]?.pseudo || "Toi") + " (toi)", localStream, true);
+
   const callRef = doc(db, "callSessions", sessionId);
   const participantsRef = collection(db, "callSessions", sessionId, "participants");
   const ownParticipant = doc(db, "callSessions", sessionId, "participants", me);
-  const cleanup = async () => {
-    if (state.closed) return;
-    state.closed = true;
-    state.unsub.forEach(fn => { try { fn(); } catch {} });
-    state.peers.forEach(p => { p.unsub.forEach(fn => { try { fn(); } catch {} }); p.pc.close(); });
-    state.peers.clear();
-    state.localStream.getTracks().forEach(t => t.stop());
-    try { await deleteDoc(ownParticipant); } catch {}
-    if (state.creatorUid === me) { try { await updateDoc(callRef, { active: false, endedAt: serverTimestamp() }); } catch {} }
-    if (activeCall === state) activeCall = null;
+
+  ov.querySelector("#wa-hangup").onclick = () => state.leave();
+  ov.querySelector("#wa-mic").onclick = e => {
+    const track = state.localStream.getAudioTracks()[0];
+    if (!track) return;
+    track.enabled = !track.enabled;
+    e.currentTarget.classList.toggle("off", !track.enabled);
   };
-  ov._callCleanup = cleanup;
-  ov.querySelector("#leave-call").onclick = () => closeSheet(ov);
-  ov.querySelector("#call-mic").onclick = e => {
-    const track = localStream.getAudioTracks()[0]; if (!track) return;
-    track.enabled = !track.enabled; e.currentTarget.textContent = track.enabled ? "🎙️ Micro actif" : "🔇 Micro coupé";
+  ov.querySelector("#wa-cam").onclick = e => {
+    const track = state.localStream.getVideoTracks()[0];
+    if (!track) return;
+    track.enabled = !track.enabled;
+    e.currentTarget.classList.toggle("off", !track.enabled);
   };
-  ov.querySelector("#call-camera").onclick = e => {
-    const track = localStream.getVideoTracks()[0]; if (!track) return;
-    track.enabled = !track.enabled; e.currentTarget.textContent = track.enabled ? "📷 Caméra active" : "🚫 Caméra coupée";
+  ov.querySelector("#wa-flip").onclick = async () => {
+    const oldVideo = state.localStream.getVideoTracks()[0];
+    if (!oldVideo) return;
+    facing = facing === "user" ? "environment" : "user";
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+      const newTrack = newStream.getVideoTracks()[0];
+      oldVideo.stop();
+      state.localStream.removeTrack(oldVideo);
+      state.localStream.addTrack(newTrack);
+      state.peers.forEach(p => {
+        const sender = p.pc.getSenders().find(s => s.track && s.track.kind === "video");
+        if (sender) sender.replaceTrack(newTrack).catch(() => {});
+      });
+      const localVideo = root.querySelector(".wa-tile.local video");
+      if (localVideo) localVideo.srcObject = state.localStream;
+    } catch {
+      toast("Impossible de changer de caméra.");
+    }
   };
+
   try {
     await setDoc(ownParticipant, { uid: me, pseudo: members[me]?.pseudo || "Membre", joinedAt: serverTimestamp() });
-  } catch (e) { await cleanup(); closeSheet(ov); throw e; }
+  } catch (e) {
+    await state.leave();
+    throw e;
+  }
 
   const setupPeer = async otherUid => {
     if (state.closed || otherUid === me || state.peers.has(otherUid)) return;
     const pairId = callPairId(me, otherUid), caller = me < otherUid;
     const connectionRef = doc(db, "callSessions", sessionId, "connections", pairId);
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    const pc = new RTCPeerConnection(ICE_CONFIG);
     const peer = { pc, unsub: [], pending: [], remoteSet: false };
     state.peers.set(otherUid, peer);
-    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    state.localStream.getTracks().forEach(track => pc.addTrack(track, state.localStream));
+
     pc.ontrack = ev => {
-      const stream = ev.streams?.[0];
-      if (stream) addVideoTile(root, otherUid, members[otherUid]?.pseudo || "Membre", stream);
+      const stream = ev.streams?.[0] || new MediaStream([ev.track]);
+      addVideoTile(root, otherUid, members[otherUid]?.pseudo || "Membre", stream);
+      avatarWrap.hidden = true;
+      startCallClock();
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "connected") status.textContent = "Appel connecté";
-      if (["failed", "disconnected"].includes(pc.connectionState)) status.textContent = "Connexion instable : le réseau peut nécessiter un relais TURN.";
+      if (pc.connectionState === "connected") {
+        avatarWrap.hidden = true;
+        startCallClock();
+      }
+      if (["failed", "disconnected"].includes(pc.connectionState)) {
+        statusEl.textContent = "Reconnexion…";
+      }
     };
+
     const ownCandidates = collection(db, "callSessions", sessionId, "connections", pairId, caller ? "callerCandidates" : "calleeCandidates");
     const remoteCandidates = collection(db, "callSessions", sessionId, "connections", pairId, caller ? "calleeCandidates" : "callerCandidates");
-    pc.onicecandidate = ev => { if (ev.candidate && !state.closed) addDoc(ownCandidates, ev.candidate.toJSON()).catch(console.warn); };
+    pc.onicecandidate = ev => {
+      if (ev.candidate && !state.closed) addDoc(ownCandidates, ev.candidate.toJSON()).catch(() => {});
+    };
     peer.unsub.push(onSnapshot(remoteCandidates, snap => {
       snap.docChanges().forEach(change => {
         if (change.type !== "added") return;
         const candidate = new RTCIceCandidate(change.doc.data());
-        if (peer.remoteSet) pc.addIceCandidate(candidate).catch(console.warn);
+        if (peer.remoteSet) pc.addIceCandidate(candidate).catch(() => {});
         else peer.pending.push(candidate);
       });
-    }, console.warn));
+    }, () => {}));
+
     const applyRemote = async description => {
       await pc.setRemoteDescription(new RTCSessionDescription(description));
       peer.remoteSet = true;
-      for (const candidate of peer.pending.splice(0)) await pc.addIceCandidate(candidate).catch(console.warn);
+      for (const candidate of peer.pending.splice(0)) await pc.addIceCandidate(candidate).catch(() => {});
     };
+
     if (caller) {
-      const existing = await getDoc(connectionRef);
-      if (existing.exists()) { pc.close(); state.peers.delete(otherUid); return; }
-      const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
       await setDoc(connectionRef, { caller: me, callee: otherUid, offer: { type: offer.type, sdp: offer.sdp }, createdAt: serverTimestamp() });
       peer.unsub.push(onSnapshot(connectionRef, snap => {
         const data = snap.data();
-        if (data?.answer && !peer.remoteSet && !state.closed) applyRemote(data.answer).catch(console.warn);
+        if (data?.answer && !peer.remoteSet && !state.closed) applyRemote(data.answer).catch(() => {});
       }));
     } else {
       peer.unsub.push(onSnapshot(connectionRef, async snap => {
@@ -1058,7 +1439,8 @@ async function enterCall(sessionId, creatorUid){
         if (!data?.offer || data.caller !== otherUid || peer.remoteSet || state.closed) return;
         try {
           await applyRemote(data.offer);
-          const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
           await setDoc(connectionRef, { answer: { type: answer.type, sdp: answer.sdp } }, { merge: true });
         } catch (e) { console.warn("WebRTC answer:", e); }
       }));
@@ -1067,18 +1449,41 @@ async function enterCall(sessionId, creatorUid){
 
   state.unsub.push(onSnapshot(participantsRef, snap => {
     const current = new Set(snap.docs.map(d => d.id));
-    current.forEach(uid => { if (uid !== me) setupPeer(uid).catch(e => { console.warn(e); status.textContent = "Erreur de connexion avec un membre."; }); });
-    for (const [uid, peer] of state.peers) if (!current.has(uid)) {
-      peer.unsub.forEach(fn => fn()); peer.pc.close(); state.peers.delete(uid);
-      root.querySelector(`[data-peer="${CSS.escape(uid)}"]`)?.remove();
+    current.forEach(uid => {
+      if (uid !== me) setupPeer(uid).catch(e => console.warn(e));
+    });
+    for (const [uid, peer] of state.peers) {
+      if (!current.has(uid)) {
+        peer.unsub.forEach(fn => fn());
+        peer.pc.close();
+        state.peers.delete(uid);
+        root.querySelector(`[data-peer="${CSS.escape(uid)}"]`)?.remove();
+        updateCallGridLayout(root);
+      }
     }
-    state.participants = current;
-    status.textContent = current.size > 1 ? `Appel en cours · ${current.size} participants` : "En attente d'autres membres…";
-  }, e => { console.warn(e); status.textContent = "Impossible de lire les participants. Vérifie les règles Firestore."; }));
+    if (current.size > 1) {
+      stopRingtone();
+    } else if (callSeconds > 0) {
+      // L'autre participant a raccroché
+      toast("Appel terminé");
+      state.leave();
+    }
+  }, () => {}));
+
   state.unsub.push(onSnapshot(callRef, snap => {
-    if (!snap.exists() || snap.data().active !== true) { if (!state.closed) { toast("L'appel est terminé."); closeSheet(ov); } }
-  }, console.warn));
-  if (creatorUid === me) sendMessage({ text: "📞 " + (members[me]?.pseudo || "Quelqu'un") + " a lancé un appel dans le site." }).catch(onErr);
+    if (!snap.exists() || snap.data().active !== true) {
+      if (!state.closed) {
+        toast("Appel terminé");
+        state.leave();
+      }
+    }
+  }, () => {}));
+
+  if (creatorUid === me) {
+    const pseudo = members[me]?.pseudo || "Un membre";
+    sendMessage({ text: `📞 ${pseudo} a lancé un appel vidéo.` }, true).catch(() => {});
+    broadcastAction("📞 Appel entrant", `${pseudo} appelle le groupe !`, "chat");
+  }
 }
 
 $("#callbtn").onclick = () => startOrJoinCall();
@@ -1131,8 +1536,12 @@ $("#newevent").onclick = () => {
     <button class="btn pri big rip">Ajouter</button></form>`);
   ov.querySelector("#evform").onsubmit = e => {
     e.preventDefault();
-    addDoc(collection(db, "events"), { title: ov.querySelector("#e-title").value.trim(), date: ov.querySelector("#e-date").value, place: ov.querySelector("#e-place").value.trim(), by: me, going: [me], createdAt: serverTimestamp() })
-      .then(() => closeSheet(ov)).catch(onErr);
+    const title = ov.querySelector("#e-title").value.trim();
+    addDoc(collection(db, "events"), { title, date: ov.querySelector("#e-date").value, place: ov.querySelector("#e-place").value.trim(), by: me, going: [me], createdAt: serverTimestamp() })
+      .then(() => {
+        closeSheet(ov);
+        broadcastAction("📅 Nouvelle sortie", `${members[me]?.pseudo || "Un membre"} a ajouté : ${title}`, "events");
+      }).catch(onErr);
   };
 };
 
@@ -1156,14 +1565,18 @@ $("#newpoll").onclick = () => {
     <button class="btn pri big rip">Lancer le sondage</button></form>`);
   ov.querySelector("#pollform").onsubmit = e => {
     e.preventDefault();
+    const question = ov.querySelector("#p-q").value.trim();
     const options = ov.querySelector("#p-opts").value.split("\n").map(s => s.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
     if (options.length < 2) return toast("Mets au moins 2 options");
-    addDoc(collection(db, "polls"), { question: ov.querySelector("#p-q").value.trim(), options, votes: {}, by: me, createdAt: serverTimestamp() })
-      .then(() => closeSheet(ov)).catch(onErr);
+    addDoc(collection(db, "polls"), { question, options, votes: {}, by: me, createdAt: serverTimestamp() })
+      .then(() => {
+        closeSheet(ov);
+        broadcastAction("📊 Nouveau sondage", `${members[me]?.pseudo || "Un membre"} : ${question}`, "events");
+      }).catch(onErr);
   };
 };
 
-/* ---------- Tribunal ---------- */
+/* ---------- Tribunal (ANONYME -> aucune notification envoyée) ---------- */
 function tickReveal(){
   const el = $("#reveal");
   if (!el) return;
@@ -1211,7 +1624,7 @@ function renderTribunal(){
   }).join("<br>") + "</p>").join("");
 }
 
-/* ---------- Fiches (notes des potes) ---------- */
+/* ---------- Fiches (notes anonymes -> aucune notification envoyée) ---------- */
 function computeStats(){
   const vw = voteWeek(), latest = {};
   ratingsData.forEach(r => {
@@ -1226,7 +1639,6 @@ function computeStats(){
     a.n++;
     STATS.forEach(([k]) => {
       const value = Number(r[k]);
-      // Les anciennes évaluations n'avaient pas toutes ces compétences : on les ignore plutôt que de les noter 0.
       if (r[k] !== undefined && r[k] !== null && Number.isFinite(value)) {
         a.sum[k] = (a.sum[k] || 0) + value;
         a.count[k] = (a.count[k] || 0) + 1;
@@ -1267,7 +1679,8 @@ function openRate(target){
     e.preventDefault();
     const data = { week: vw, rater: me, target, updatedAt: serverTimestamp() };
     STATS.forEach(([k]) => data[k] = Number(ov.querySelector("#r-" + k).value));
-    setDoc(doc(db, "ratings", `${vw}_${me}_${target}`), data).then(() => { closeSheet(ov); toast("Note enregistrée, résultat dimanche 20h"); }).catch(onErr);
+    // Note anonyme : pas de broadcastAction
+    setDoc(doc(db, "ratings", `${vw}_${me}_${target}`), data).then(() => { closeSheet(ov); toast("Note anonyme enregistrée"); }).catch(onErr);
   };
 }
 
@@ -1319,8 +1732,13 @@ $("#newplace").onclick = () => {
   };
   ov.querySelector("#plform").onsubmit = e => {
     e.preventDefault();
-    addDoc(collection(db, "places"), { name: ov.querySelector("#pl-name").value.trim(), desc: ov.querySelector("#pl-desc").value.trim(), photo, lat: ll ? ll[0] : null, lng: ll ? ll[1] : null, by: me, ratings: {}, createdAt: serverTimestamp() })
-      .then(() => { closeSheet(ov); toast("Lieu ajouté"); }).catch(onErr);
+    const name = ov.querySelector("#pl-name").value.trim();
+    addDoc(collection(db, "places"), { name, desc: ov.querySelector("#pl-desc").value.trim(), photo, lat: ll ? ll[0] : null, lng: ll ? ll[1] : null, by: me, ratings: {}, createdAt: serverTimestamp() })
+      .then(() => {
+        closeSheet(ov);
+        toast("Lieu ajouté");
+        broadcastAction("📍 Nouveau spot ajouté", `${members[me]?.pseudo || "Un membre"} a ajouté : ${name}`, "places");
+      }).catch(onErr);
   };
 };
 $("#pickcancel").onclick = () => { if (pickCb) { const cb = pickCb; pickCb = null; cb(null); } };
@@ -1357,19 +1775,39 @@ document.addEventListener("click", e => {
     case "join": {
       const ev = eventsData.find(x => x.id === id);
       const going = (ev?.going || []).includes(me);
-      updateDoc(doc(db, "events", id), { going: going ? arrayRemove(me) : arrayUnion(me) }).catch(onErr);
+      updateDoc(doc(db, "events", id), { going: going ? arrayRemove(me) : arrayUnion(me) })
+        .then(() => {
+          if (!going && ev) broadcastAction("✅ Participation confirmée", `${members[me]?.pseudo || "Un membre"} participe à : ${ev.title}`, "events");
+        }).catch(onErr);
       break;
     }
     case "delevent": if (confirm("Supprimer cette sortie ?")) deleteDoc(doc(db, "events", id)).catch(onErr); break;
-    case "pvote": if (pollData) updateDoc(doc(db, "polls", pollData.id), { ["votes." + me]: Number(b.dataset.i) }).catch(onErr); break;
+    case "pvote": {
+      if (!pollData) break;
+      const idx = Number(b.dataset.i);
+      updateDoc(doc(db, "polls", pollData.id), { ["votes." + me]: idx })
+        .then(() => {
+          broadcastAction("🗳️ Vote sondage", `${members[me]?.pseudo || "Un membre"} a voté "${pollData.options[idx]}"`, "events");
+        }).catch(onErr);
+      break;
+    }
     case "tvote": {
       if (id === me) return;
-      setDoc(doc(db, "tribunal", voteWeek() + "_" + b.dataset.i), { votes: { [me]: id } }, { merge: true }).then(() => toast("Vote enregistré")).catch(onErr);
+      // Vote anonyme au Tribunal : pas de notification envoyée
+      setDoc(doc(db, "tribunal", voteWeek() + "_" + b.dataset.i), { votes: { [me]: id } }, { merge: true }).then(() => toast("Vote anonyme enregistré")).catch(onErr);
       break;
     }
     case "rate": openRate(id); break;
     case "profile": openProfile(); break;
-    case "rate-place": updateDoc(doc(db, "places", id), { ["ratings." + me]: Number(b.dataset.s) }).catch(onErr); break;
+    case "rate-place": {
+      const p = placesData.find(x => x.id === id);
+      const stars = Number(b.dataset.s);
+      updateDoc(doc(db, "places", id), { ["ratings." + me]: stars })
+        .then(() => {
+          if (p) broadcastAction("⭐ Spot noté", `${members[me]?.pseudo || "Un membre"} a mis ${stars}/5 à ${p.name}`, "places");
+        }).catch(onErr);
+      break;
+    }
     case "delplace": if (confirm("Supprimer ce lieu ?")) deleteDoc(doc(db, "places", id)).catch(onErr); break;
     case "goplace": {
       const p = placesData.find(x => x.id === id);
@@ -1384,7 +1822,7 @@ document.addEventListener("click", e => {
 /* ---------- Lancement ---------- */
 $("#go-signup").onclick = () => openAuth("signup");
 $("#go-login").onclick = () => openAuth("login");
-$("#notifbtn").onclick = () => enablePushNotifications();
+$("#notifbtn").onclick = () => enablePushNotifications(false);
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register(new URL("./urbex.sw.js", document.baseURI).toString()).catch(err => console.warn("Service worker:", err));
@@ -1401,7 +1839,7 @@ if (!firebaseConfig.apiKey) {
     user ? startApp(user) : showAuth();
   });
 }
-// Empêche le zoom navigateur sur mobile, sans bloquer les gestes Leaflet sur la carte.
+
 document.addEventListener("gesturestart", e => { if (!e.target.closest("#map")) e.preventDefault(); }, { passive: false });
 document.addEventListener("gesturechange", e => { if (!e.target.closest("#map")) e.preventDefault(); }, { passive: false });
 document.addEventListener("wheel", e => { if ((e.ctrlKey || e.metaKey) && !e.target.closest("#map")) e.preventDefault(); }, { passive: false });
